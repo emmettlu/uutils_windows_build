@@ -1,0 +1,80 @@
+name: coreutils
+
+on:
+  push:
+    paths:
+      - .github/workflows/coreutils.yml
+      - patches/coreutils-cargo-release.patch
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.isa }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - isa: AVX2
+            cpu: x86-64-v3
+          - isa: AVX512
+            cpu: x86-64-v4
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: cmd
+    env:
+      CFLAGS_x86_64_pc_windows_msvc: /arch:${{ matrix.isa }}
+      CXXFLAGS_x86_64_pc_windows_msvc: /arch:${{ matrix.isa }}
+      RUSTFLAGS: --cfg windows_slim_errors -C target-cpu=${{ matrix.cpu }}
+      PROJECT_REPOSITORY: uutils/coreutils
+      PROJECT_VERSION: 0.13.0
+      PROJECT_PATH: coreutils
+      PROJECT_BIN: coreutils
+
+    steps:
+      - name: Enable long paths
+        run: |
+          git config --system core.longpaths true || exit /b 1
+          reg add HKLM\SYSTEM\CurrentControlSet\Control\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f
+
+      - name: Set up Windows SDK
+        uses: emmettlu/setup-winsdk@v2
+        with:
+          version: 10.0.19041.0
+
+      - name: Set up MSVC
+        uses: emmettlu/setup-msvc@v2
+        with:
+          version: 143
+
+      - name: Check out build configuration
+        uses: actions/checkout@v6
+
+      - name: Checkout target
+        uses: actions/checkout@v6
+        with:
+          repository: uutils/coreutils
+          ref: refs/tags/${{ env.PROJECT_VERSION }}
+          path: coreutils
+
+      - name: Apply build patches
+        working-directory: ${{ env.PROJECT_PATH }}
+        run: git apply ../patches/coreutils-cargo-release.patch
+
+      - name: Build
+        working-directory: ${{ env.PROJECT_PATH }}
+        run: |
+          cargo update || exit /b 1
+          cargo build --target x86_64-pc-windows-msvc --release --no-default-features --features "cat cp head ln ls mkdir mv rm tail touch yes"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v6
+        with:
+          if-no-files-found: error
+          name: ${{ env.PROJECT_BIN }}_${{ runner.os }}-${{ matrix.isa }}
+          path: |
+            ${{ env.PROJECT_PATH }}/target/x86_64-pc-windows-msvc/release/*.dll
+            ${{ env.PROJECT_PATH }}/target/x86_64-pc-windows-msvc/release/${{ env.PROJECT_BIN }}.exe
