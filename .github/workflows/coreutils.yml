@@ -52,8 +52,6 @@ jobs:
         uses: emmettlu/setup-msvc@v3
         with:
           version: 143
-          prefer-size: true
-          release: true
 
       - name: Check out ${{ env.PROJECT_PATH }}
         uses: actions/checkout@v6
@@ -72,8 +70,6 @@ jobs:
       - name: Build
         working-directory: ${{ env.PROJECT_PATH }}
         run: |
-          set "CC_x86_64_pc_windows_msvc=%FILTERED_TOOLS%\x64\cl.exe"
-          set "CXX_x86_64_pc_windows_msvc=%FILTERED_TOOLS%\x64\cl.exe"
           cargo +1.100.0 build --locked --target x86_64-pc-windows-msvc --release --no-default-features --features "cat cp head ln ls mkdir mv rm tail touch yes"
 
       - name: Verify binaries
